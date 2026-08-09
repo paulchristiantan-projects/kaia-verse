@@ -14,7 +14,7 @@ const Members = () => {
 
   const currentMember = currentMemberIndex === -1 ? {
     name: 'KAIA',
-    emoji: '🦋',
+    emoji: '✨',
     birthName: 'About KAIA',
     position: 'P-Pop Girl Group',
     birthday: 'Debuted April 8, 2022',

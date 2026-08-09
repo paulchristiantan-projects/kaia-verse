@@ -22,7 +22,6 @@ import FanCardButton from './components/FanCardButton';
 import ThemeToggle from './components/ThemeToggle';
 import BackToTop from './components/BackToTop';
 import LoadingSkeleton from './components/LoadingSkeleton';
-import OnThisDay from './components/OnThisDay';
 import NotFound from './components/NotFound';
 import { useScrollReveal } from './hooks/useScrollReveal';
 import { useMusicPlayer } from './contexts/MusicPlayerContext';
@@ -49,7 +48,6 @@ const HomePage = () => {
   return (
     <>
       <Header />
-      <OnThisDay />
       <BirthdayCelebration />
       <EventCountdown />
       <Members />
