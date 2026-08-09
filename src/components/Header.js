@@ -6,11 +6,11 @@ import FanCard from './FanCard';
 
 const NAV_ITEMS = [
   { id: 'about', label: 'About' },
-  { id: 'gallery', label: 'Gallery' },
+  // { id: 'gallery', label: 'Gallery' },
   { id: 'discography', label: 'Music' },
   { id: 'videos', label: 'Videos' },
   { id: 'news', label: 'News' },
-  { id: 'events', label: 'Events' },
+  // { id: 'events', label: 'Events' },
 ];
 
 const Header = () => {

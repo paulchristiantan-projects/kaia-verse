@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { musicData } from '../data/music';
 import { useMusicPlayer } from '../contexts/MusicPlayerContext';
 import { getAssetPath } from '../utils/assetHelper';
-import LyricsPlayer from './LyricsPlayer';
 import ShareSongCard from './ShareSongCard';
 import MusicTimeline from './MusicTimeline';
 import Awards from './Awards';
@@ -19,9 +18,6 @@ const Discography = () => {
   const isCurrentlyPlaying = (song) => {
     return currentSong?.id === song.id && isPlaying;
   };
-
-  // Check if the selected song is the one currently playing (for lyrics sync)
-  const isSongPlaying = currentSong?.id === selectedSong.id && isPlaying;
 
   return (
     <section className="content-section" id="discography">
@@ -106,14 +102,9 @@ const Discography = () => {
             <div className="lyrics-panel">
               <div className="lyrics-panel-header">
                 <h4 className="lyrics-heading">Lyrics</h4>
-                {isSongPlaying && <span className="lyrics-live-badge">● LIVE</span>}
               </div>
               <div className="lyrics-content">
-                {isSongPlaying ? (
-                  <LyricsPlayer lyrics={selectedSong.lyrics} />
-                ) : (
-                  <pre className="lyrics-text">{selectedSong.lyrics}</pre>
-                )}
+                <pre className="lyrics-text">{selectedSong.lyrics}</pre>
               </div>
             </div>
           </div>

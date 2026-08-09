@@ -166,7 +166,14 @@ body {
 }
 
 .desktop-only-btns {
-  display: contents; /* lets children behave as if directly in the DOM */
+  display: contents;
+}
+
+/* Shift floating buttons above the persistent player when it's open */
+.player-open .theme-toggle,
+.player-open .fancard-trigger-btn,
+.player-open .kaia-wall-btn {
+  bottom: 6rem !important;
 }
 
 @media (max-width: 768px) {

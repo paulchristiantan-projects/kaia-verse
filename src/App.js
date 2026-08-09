@@ -25,6 +25,24 @@ import LoadingSkeleton from './components/LoadingSkeleton';
 import OnThisDay from './components/OnThisDay';
 import NotFound from './components/NotFound';
 import { useScrollReveal } from './hooks/useScrollReveal';
+import { useMusicPlayer } from './contexts/MusicPlayerContext';
+
+const DesktopButtons = () => {
+  const { isPlayerVisible } = useMusicPlayer();
+
+  useEffect(() => {
+    document.body.classList.toggle('player-open', isPlayerVisible);
+    return () => document.body.classList.remove('player-open');
+  }, [isPlayerVisible]);
+
+  return (
+    <div className="desktop-only-btns">
+      <ThemeToggle />
+      <MessageButton />
+      <FanCardButton />
+    </div>
+  );
+};
 
 const HomePage = () => {
   useScrollReveal();
@@ -41,11 +59,7 @@ const HomePage = () => {
       {/* <Events /> */}
       <Footer />
       <ChatBot />
-      <div className="desktop-only-btns">
-        <ThemeToggle />
-        <MessageButton />
-        <FanCardButton />
-      </div>
+      <DesktopButtons />
       <BackToTop />
       <PersistentPlayer />
     </>
