@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth, db } from '../firebase/config';
 import { doc, setDoc } from 'firebase/firestore';
+import { isValidEmail, checkPasswordStrength, sanitizeText, friendlyAuthError } from '../utils/security';
 
 const Auth = ({ onAuthSuccess }) => {
   const [isLogin, setIsLogin] = useState(true);
@@ -12,16 +13,13 @@ const Auth = ({ onAuthSuccess }) => {
   const [emailError, setEmailError] = useState('');
   const [toast, setToast] = useState(null);
 
-  const validateEmail = (email) => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
-  };
+  const strength = checkPasswordStrength(password);
 
   const handleEmailChange = (e) => {
     const emailValue = e.target.value;
     setEmail(emailValue);
-    
-    if (!isLogin && emailValue && !validateEmail(emailValue)) {
+
+    if (!isLogin && emailValue && !isValidEmail(emailValue)) {
       setEmailError('Please enter a valid email address');
     } else {
       setEmailError('');
@@ -30,48 +28,40 @@ const Auth = ({ onAuthSuccess }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    if (!isLogin && !validateEmail(email)) {
-      setEmailError('Please enter a valid email address');
-      return;
+
+    if (!isLogin) {
+      if (!isValidEmail(email)) {
+        setEmailError('Please enter a valid email address');
+        return;
+      }
+      if (!strength.valid) {
+        setToast({
+          type: 'error',
+          title: 'Weak Password',
+          message: strength.message || 'Please choose a stronger password.'
+        });
+        setTimeout(() => setToast(null), 5000);
+        return;
+      }
     }
-    
+
     setLoading(true);
-    
+
     try {
       if (isLogin) {
-        await signInWithEmailAndPassword(auth, email, password);
+        await signInWithEmailAndPassword(auth, email.trim(), password);
       } else {
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        await updateProfile(userCredential.user, { displayName: username });
+        const cleanUsername = sanitizeText(username, 40);
+        const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        await updateProfile(userCredential.user, { displayName: cleanUsername });
         await setDoc(doc(db, 'users', userCredential.user.uid), {
-          email: email,
-          username: username
+          email: email.trim(),
+          username: cleanUsername
         });
       }
       onAuthSuccess();
     } catch (error) {
-      let title = 'Authentication Error';
-      let message = 'Server error please try again later';
-      
-      // Map Firebase error codes to user-friendly messages
-      if (error.code === 'auth/invalid-credential') {
-        title = 'Login Failed';
-        message = 'Incorrect credentials / user not found';
-      } else if (error.code === 'auth/user-not-found') {
-        title = 'Login Failed';
-        message = 'User not found';
-      } else if (error.code === 'auth/wrong-password') {
-        title = 'Login Failed';
-        message = 'Incorrect password';
-      } else if (error.code === 'auth/email-already-in-use') {
-        title = 'Registration Failed';
-        message = 'Email already in use';
-      } else if (error.code === 'auth/weak-password') {
-        title = 'Registration Failed';
-        message = 'Password is too weak';
-      }
-      
+      const { title, message } = friendlyAuthError(error.code);
       setToast({ type: 'error', title, message });
       setTimeout(() => setToast(null), 5000);
     }
@@ -224,14 +214,43 @@ const Auth = ({ onAuthSuccess }) => {
             style={{
               width: '100%',
               padding: '1rem',
-              marginBottom: '1.5rem',
+              marginBottom: !isLogin && password ? '0.5rem' : '1.5rem',
               border: '2px solid #ddd',
               borderRadius: '10px',
               fontSize: '1rem',
               outline: 'none'
             }}
           />
-          
+
+          {!isLogin && password && (
+            <div style={{ marginBottom: '1.5rem' }}>
+              <div style={{
+                display: 'flex',
+                gap: '4px',
+                marginBottom: '0.4rem'
+              }}>
+                {[0, 1, 2, 3, 4].map(i => (
+                  <div key={i} style={{
+                    flex: 1,
+                    height: '5px',
+                    borderRadius: '3px',
+                    background: i < strength.score
+                      ? (strength.score >= 4 ? '#28a745' : strength.score >= 3 ? '#ffc107' : '#dc3545')
+                      : '#e5e5e5',
+                    transition: 'background 0.2s'
+                  }} />
+                ))}
+              </div>
+              <div style={{
+                fontSize: '0.78rem',
+                color: strength.valid ? '#28a745' : '#888'
+              }}>
+                Password strength: {strength.label}
+                {strength.message ? ` — ${strength.message}` : ''}
+              </div>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}

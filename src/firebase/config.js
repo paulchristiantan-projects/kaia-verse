@@ -12,6 +12,16 @@ const firebaseConfig = {
   measurementId: process.env.REACT_APP_FIREBASE_MEASUREMENT_ID
 };
 
+// Fail loudly with a clear message if env vars are missing (common when the
+// dev server is started without a .env / .env.local file present).
+if (!firebaseConfig.apiKey) {
+  throw new Error(
+    'Firebase config is missing. Ensure REACT_APP_FIREBASE_* variables are set ' +
+    'in .env.local (for `npm start`) or .env.production (for `npm run build`), ' +
+    'then restart the dev server.'
+  );
+}
+
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);

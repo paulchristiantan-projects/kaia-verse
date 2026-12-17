@@ -1,0 +1,131 @@
+rules_version = '2';
+
+// KAIA-Verse Firestore security rules
+// Enforces data safety for messages, announcements, users, stats and admin access.
+// Deploy with:  firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Helpers -------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // An account is an admin only if a document with its UID exists in /admins.
+    // This is enforced server-side and cannot be spoofed from the client.
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isNonEmptyString(value, maxLen) {
+      return value is string
+        && value.size() > 0
+        && value.size() <= maxLen;
+    }
+
+    // Allowed recipients for fan messages.
+    function allowedMembers() {
+      return ['KAIA', 'Angela', 'Charlotte', 'Sophia', 'Alexa', 'Charice'];
+    }
+
+    // ---- admins --------------------------------------------------------
+    // Readable so the client can decide which UI to show. Never writable
+    // from the client; add/remove admins manually in the Firebase console.
+    match /admins/{uid} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // ---- users ---------------------------------------------------------
+    // A user may only read and write their own profile document.
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && isNonEmptyString(request.resource.data.username, 40)
+        && request.resource.data.email == request.auth.token.email;
+      allow delete: if false;
+    }
+
+    // ---- messages ------------------------------------------------------
+    match /messages/{messageId} {
+      // Public can read approved messages; users read their own; admins read all.
+      allow read: if resource.data.status == 'approved'
+        || (isSignedIn() && resource.data.authorId == request.auth.uid)
+        || isAdmin();
+
+      // Authenticated users create their own messages, always as 'pending'.
+      allow create: if isSignedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && isNonEmptyString(request.resource.data.message, 2000)
+        && request.resource.data.member in allowedMembers();
+
+      // Only admins can moderate (approve / reject). No content edits.
+      allow update: if isAdmin()
+        && request.resource.data.status in ['approved', 'rejected', 'pending']
+        && request.resource.data.message == resource.data.message
+        && request.resource.data.authorId == resource.data.authorId;
+
+      allow delete: if isAdmin();
+    }
+
+    // ---- announcements -------------------------------------------------
+    match /announcements/{announcementId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin()
+        && isNonEmptyString(request.resource.data.title, 120)
+        && isNonEmptyString(request.resource.data.message, 4000);
+      allow delete: if isAdmin();
+    }
+
+    // ---- stats ---------------------------------------------------------
+    // Public visit counter. Anyone may read; writes must keep it a counter
+    // and only ever move the count forward (increment by 1).
+    match /stats/{docId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['count'])
+        && request.resource.data.count == 1;
+      allow update: if request.resource.data.keys().hasOnly(['count'])
+        && request.resource.data.count is int
+        && request.resource.data.count == resource.data.count + 1;
+      allow delete: if false;
+    }
+
+    // ---- polls (retained from former rules) ----------------------------
+    // Open read/write so anonymous visitors can vote. NOTE: this is the
+    // former behavior; it lets anyone overwrite poll data. If abuse becomes a
+    // concern, move vote tallying to a Cloud Function and lock writes down.
+    match /polls/{document} {
+      allow read, write: if true;
+    }
+
+    // ---- fanProfiles (retained from former rules) ----------------------
+    // Public to read; each user may only write their own profile.
+    match /fanProfiles/{userId} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // ---- polls (retained from former rules) ----------------------------
+    // Open read/write so anonymous visitors can vote. NOTE: this is the
+    // former behavior; it lets anyone overwrite poll data. If abuse becomes a
+    // concern, move vote tallying to a Cloud Function and lock writes down.
+    match /polls/{document} {
+      allow read, write: if true;
+    }
+
+    // ---- fanProfiles (retained from former rules) ----------------------
+    // Public to read; each user may only write their own profile.
+    match /fanProfiles/{userId} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Deny everything not explicitly matched above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

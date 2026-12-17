@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, orderBy, query } from 'firebase/firestore';
+import { collection, addDoc, getDocs, orderBy, query, where, limit } from 'firebase/firestore';
 // import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase/config';
 import AccountModal from './AccountModal';
+import { sanitizeText } from '../utils/security';
+
+const MAX_MESSAGE_LENGTH = 2000;
 
 const MessageBoard = () => {
   const [message, setMessage] = useState('');
@@ -35,19 +38,26 @@ const MessageBoard = () => {
   const members = ['KAIA', 'Angela', 'Charlotte', 'Sophia', 'Alexa', 'Charice'];
 
   useEffect(() => {
-    fetchMessages();
-    fetchUserMessages();
-    fetchAnnouncements();
+    // Run the three reads in parallel instead of waiting for each in turn.
+    Promise.all([fetchMessages(), fetchUserMessages(), fetchAnnouncements()]);
   }, []);
 
   const fetchMessages = async () => {
     try {
-      const q = query(collection(db, 'messages'), orderBy('timestamp', 'desc'));
+      // Only request approved messages. Previously the whole collection was
+      // downloaded and filtered in the browser, which exposed every user's
+      // pending/rejected content to the client.
+      const q = query(
+        collection(db, 'messages'),
+        where('status', '==', 'approved'),
+        orderBy('timestamp', 'desc'),
+        limit(100)
+      );
       const querySnapshot = await getDocs(q);
       const messagesData = querySnapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
-      })).filter(msg => msg.status === 'approved');
+      }));
       setMessages(messagesData);
     } catch (error) {
       console.error('Error fetching messages:', error);
@@ -56,12 +66,18 @@ const MessageBoard = () => {
 
   const fetchUserMessages = async () => {
     try {
-      const q = query(collection(db, 'messages'), orderBy('timestamp', 'desc'));
+      // Scope to the signed-in user's own messages by authorId (matches the
+      // security rules) instead of pulling everything and filtering by name.
+      const q = query(
+        collection(db, 'messages'),
+        where('authorId', '==', auth.currentUser.uid),
+        orderBy('timestamp', 'desc')
+      );
       const querySnapshot = await getDocs(q);
       const userMessagesData = querySnapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
-      })).filter(msg => msg.author === (auth.currentUser.displayName || auth.currentUser.email));
+      }));
       setUserMessages(userMessagesData);
     } catch (error) {
       console.error('Error fetching user messages:', error);
@@ -84,12 +100,19 @@ const MessageBoard = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!message.trim()) return;
-    
+    const cleanMessage = sanitizeText(message, MAX_MESSAGE_LENGTH);
+    if (!cleanMessage) return;
+
+    if (!members.includes(selectedMember)) {
+      setToast({ type: 'error', title: 'Invalid Selection', message: 'Please choose a valid member.' });
+      setTimeout(() => setToast(null), 4000);
+      return;
+    }
+
     setLoading(true);
     try {
       await addDoc(collection(db, 'messages'), {
-        message: message.trim(),
+        message: cleanMessage,
         member: selectedMember,
         author: auth.currentUser.displayName || auth.currentUser.email,
         authorId: auth.currentUser.uid,
@@ -456,14 +479,15 @@ const MessageBoard = () => {
             
             <textarea
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => setMessage(e.target.value.slice(0, MAX_MESSAGE_LENGTH))}
               placeholder="Write your message to the KAIA member..."
               required
+              maxLength={MAX_MESSAGE_LENGTH}
               style={{
                 width: '100%',
                 minHeight: '120px',
                 padding: '1rem',
-                marginBottom: '1rem',
+                marginBottom: '0.25rem',
                 border: '2px solid var(--border-color)',
                 borderRadius: '10px',
                 fontSize: '1rem',
@@ -472,6 +496,14 @@ const MessageBoard = () => {
                 color: 'var(--text-primary)'
               }}
             />
+            <div style={{
+              textAlign: 'right',
+              fontSize: '0.75rem',
+              color: message.length > MAX_MESSAGE_LENGTH - 100 ? '#dc3545' : 'var(--text-secondary)',
+              marginBottom: '1rem'
+            }}>
+              {message.length}/{MAX_MESSAGE_LENGTH}
+            </div>
             
             <div style={{ textAlign: 'center' }}>
               <button

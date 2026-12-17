@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, getDocs, doc, updateDoc, query, orderBy, addDoc, getDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, updateDoc, query, orderBy, addDoc, getDoc, where } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase/config';
 
@@ -17,9 +17,8 @@ const AdminPanel = () => {
   const [siteVisits, setSiteVisits] = useState(null);
 
   useEffect(() => {
-    fetchPendingMessages();
-    fetchMyAnnouncements();
-    fetchSiteVisits();
+    // Fetch pending messages, announcements and stats concurrently.
+    Promise.all([fetchPendingMessages(), fetchMyAnnouncements(), fetchSiteVisits()]);
   }, []);
 
   const fetchSiteVisits = async () => {
@@ -42,12 +41,18 @@ const AdminPanel = () => {
 
   const fetchPendingMessages = async () => {
     try {
-      const q = query(collection(db, 'messages'), orderBy('timestamp', 'desc'));
+      // Query only pending messages instead of downloading the whole
+      // collection and filtering in the browser.
+      const q = query(
+        collection(db, 'messages'),
+        where('status', '==', 'pending'),
+        orderBy('timestamp', 'desc')
+      );
       const querySnapshot = await getDocs(q);
       const messagesData = querySnapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
-      })).filter(msg => !msg.status || msg.status === 'pending');
+      }));
       setPendingMessages(messagesData);
     } catch (error) {
       console.error('Error fetching pending messages:', error);

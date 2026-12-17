@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { updateProfile, updatePassword, signOut } from 'firebase/auth';
+import { updateProfile, updatePassword, signOut, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth';
 import { doc, setDoc, collection, query, where, getDocs, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
+import { sanitizeText, checkPasswordStrength, friendlyAuthError } from '../utils/security';
 
 const AccountModal = ({ onClose }) => {
   const [username, setUsername] = useState(auth.currentUser?.displayName || '');
-  const [setCurrentPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -69,8 +70,14 @@ const AccountModal = ({ onClose }) => {
     setLoading(true);
     
     try {
-      const newUsername = username.trim();
-      
+      const newUsername = sanitizeText(username, 40);
+
+      if (!newUsername) {
+        showToast('error', 'Username cannot be empty.');
+        setLoading(false);
+        return;
+      }
+
       // Update Firebase Auth profile
       await updateProfile(auth.currentUser, {
         displayName: newUsername
@@ -99,26 +106,41 @@ const AccountModal = ({ onClose }) => {
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    
+
+    if (!currentPassword) {
+      showToast('error', 'Please enter your current password.');
+      return;
+    }
+
     if (newPassword !== confirmPassword) {
       showToast('error', 'New passwords do not match!');
       return;
     }
-    
-    if (newPassword.length < 6) {
-      showToast('error', 'Password must be at least 6 characters long!');
+
+    const strength = checkPasswordStrength(newPassword);
+    if (!strength.valid) {
+      showToast('error', strength.message || 'Please choose a stronger password.');
       return;
     }
-    
+
     setLoading(true);
     try {
+      // Firebase requires a recent login to change a password. Reauthenticate
+      // with the current password first so a hijacked open session can't
+      // silently change credentials.
+      const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPassword);
+      await reauthenticateWithCredential(auth.currentUser, credential);
+
       await updatePassword(auth.currentUser, newPassword);
       showToast('success', 'Password changed successfully!');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     } catch (error) {
-      showToast('error', 'Error changing password: ' + error.message);
+      const { message } = friendlyAuthError(error.code);
+      showToast('error', error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password'
+        ? 'Current password is incorrect.'
+        : message);
     }
     setLoading(false);
   };
@@ -292,6 +314,28 @@ const AccountModal = ({ onClose }) => {
             
             {showPasswordSection && (
               <form onSubmit={handleChangePassword}>
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '600' }}>
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '0.75rem',
+                    border: '2px solid var(--border-color)',
+                    borderRadius: '8px',
+                    fontSize: '1rem',
+                    background: 'var(--card-bg)',
+                    color: 'var(--text-primary)'
+                  }}
+                  placeholder="Enter current password"
+                  required
+                />
+              </div>
+
               <div style={{ marginBottom: '1rem' }}>
                 <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '600' }}>
                   New Password
